@@ -96,6 +96,9 @@ importers:
       typescript-eslint:
         specifier: ^8.26.1
         version: 8.77.0(eslint@9.39.5(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)
+      vite:
+        specifier: ^6.4.6
+        version: 6.4.6
       vitest:
         specifier: ^3.0.9
         version: 3.2.7(jsdom@26.1.0(supports-color@7.2.0))(supports-color@7.2.0)
