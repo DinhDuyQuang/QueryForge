@@ -71,12 +71,15 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Compute SHA256SUMS
+      - name: Flatten artifacts & compute SHA256SUMS
         run: |
-          cd dist
+          mkdir -p release-files
+          find dist -type f -exec cp {} release-files/ \;
+          cd release-files
+          ls -lh
           sha256sum * > SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:
           draft: false
           generate_release_notes: true
-          files: dist/*
+          files: release-files/*
