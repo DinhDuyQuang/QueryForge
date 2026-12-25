@@ -1,0 +1,31 @@
+# Maintainer: QueryForge Contributors
+pkgname=queryforge
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Offline-first, high-performance MySQL administration & SQL editor"
+arch=('x86_64')
+url="https://github.com/queryforge/queryforge"
+license=('MIT' 'Apache-2.0')
+depends=('webkit2gtk-4.1' 'gtk3' 'libsecret')
+optdepends=('gnome-keyring: Secret Service password storage'
+            'kwalletmanager: KDE Wallet Secret Service storage')
+makedepends=('rust' 'cargo' 'nodejs' 'pnpm')
+source=("$pkgname-$pkgver.tar.gz::https://github.com/queryforge/queryforge/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "$srcdir/$pkgname-$pkgver"
+  pnpm --dir ui install --frozen-lockfile
+  pnpm --dir ui build
+  cargo build --release --locked -p queryforge
+}
+
+package() {
+  cd "$srcdir/$pkgname-$pkgver"
+  install -Dm755 "target/release/queryforge" "$pkgdir/usr/bin/queryforge"
+  install -Dm644 "packaging/linux/io.queryforge.app.desktop" "$pkgdir/usr/share/applications/io.queryforge.app.desktop"
+  install -Dm644 "packaging/linux/io.queryforge.app.metainfo.xml" "$pkgdir/usr/share/metainfo/io.queryforge.app.metainfo.xml"
+  install -Dm644 "src-tauri/icons/128x128.png" "$pkgdir/usr/share/icons/hicolor/128x128/apps/queryforge.png"
+  install -Dm644 "LICENSE-MIT" "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
+  install -Dm644 "LICENSE-APACHE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE-APACHE"
+}

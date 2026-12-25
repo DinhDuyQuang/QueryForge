@@ -1,0 +1,143 @@
+/* QueryForge 3-Layer Design Token System (P2-T02) */
+
+:root {
+  /* 1. Primitive Tokens */
+  --qf-space-1: 2px;
+  --qf-space-2: 4px;
+  --qf-space-3: 6px;
+  --qf-space-4: 8px;
+  --qf-space-5: 12px;
+  --qf-space-6: 16px;
+  --qf-space-7: 24px;
+
+  --qf-border-width: 1px;
+  --qf-radius-none: 0px;
+  --qf-radius-sm: 4px;
+  --qf-radius-md: 6px;
+  --qf-radius-lg: 8px;
+  --qf-radius-full: 9999px;
+
+  --qf-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --qf-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --qf-shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.45);
+
+  --qf-z-base: 1;
+  --qf-z-sticky: 20;
+  --qf-z-dropdown: 50;
+  --qf-z-modal: 100;
+  --qf-z-toast: 200;
+  --qf-z-tooltip: 300;
+
+  /* 2. Semantic Tokens (Default: QueryForge Dark) */
+  --bg-app: #0f1117;
+  --bg-panel: #151922;
+  --bg-elevated: #1c222e;
+  --bg-hover: #242b3a;
+  --bg-active: #2b3446;
+
+  --fg-default: #e6ebf5;
+  --fg-muted: #98a4b8;
+  --fg-on-accent: #ffffff;
+
+  --border: #2a3242;
+  --border-strong: #3b465c;
+
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --danger: #ef4444;
+  --warning: #f59e0b;
+  --success: #10b981;
+  --info: #38bdf8;
+
+  --selection: rgba(59, 130, 246, 0.25);
+  --grid-row-alt: rgba(255, 255, 255, 0.025);
+
+  /* Syntax Highlighting Tokens */
+  --syntax-keyword: #7aa2f7;
+  --syntax-identifier: #e6ebf5;
+  --syntax-string: #9ece6a;
+  --syntax-number: #ff9e64;
+  --syntax-comment: #78849e;
+  --syntax-operator: #89ddff;
+  --syntax-function: #bb9af7;
+  --syntax-variable: #f7768e;
+
+  /* 3. Component Tokens (Default: Compact) */
+  --btn-h: 26px;
+  --input-h: 26px;
+  --tree-row-h: 22px;
+  --grid-row-h: 22px;
+  --tab-h: 30px;
+  --activity-bar-w: 44px;
+  --status-bar-h: 24px;
+  --radius-control: var(--qf-radius-sm);
+  --radius-panel: var(--qf-radius-md);
+
+  /* Typography */
+  --ui-font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ui-font-size: 13px;
+  --editor-font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Mono', Consolas, monospace;
+  --editor-font-size: 13px;
+  --editor-ligatures: normal;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--bg-app);
+  color: var(--fg-default);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-size);
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+input,
+textarea,
+[contenteditable='true'] {
+  user-select: text;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: var(--qf-radius-full);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--fg-muted);
+}

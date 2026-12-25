@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=QueryForge
+Comment=Offline-first MySQL administration & SQL editor
+Exec=queryforge %F
+Icon=queryforge
+Terminal=false
+Categories=Development;Database;
+MimeType=application/sql;text/sql;
+StartupWMClass=queryforge
+Keywords=MySQL;MariaDB;SQL;Database;

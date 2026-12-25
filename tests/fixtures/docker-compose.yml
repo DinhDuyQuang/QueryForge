@@ -1,0 +1,85 @@
+services:
+  mysql80:
+    image: mysql:8.0
+    container_name: qf-mysql80
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: qf_root_pass
+    ports:
+      - "33080:3306"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --event-scheduler=ON
+      - --log-bin-trust-function-creators=1
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pqf_root_pass"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    networks:
+      - qf_net
+
+  mysql84:
+    image: mysql:8.4
+    container_name: qf-mysql84
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: qf_root_pass
+    ports:
+      - "33084:3306"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --event-scheduler=ON
+      - --log-bin-trust-function-creators=1
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pqf_root_pass"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    networks:
+      - qf_net
+
+  mariadb11:
+    image: mariadb:11
+    container_name: qf-mariadb11
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: qf_root_pass
+    ports:
+      - "33110:3306"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --event-scheduler=ON
+      - --log-bin-trust-function-creators=1
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    networks:
+      - qf_net
+
+  sshd:
+    build:
+      context: ./sshd
+    container_name: qf-sshd
+    restart: unless-stopped
+    ports:
+      - "2222:22"
+    volumes:
+      - ./ssh:/etc/qf-ssh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 22"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    networks:
+      - qf_net
+
+networks:
+  qf_net:
+    name: qf_net
+    driver: bridge

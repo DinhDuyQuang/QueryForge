@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#172554" />
+      <stop offset="1" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="spark" x1="600" y1="220" x2="860" y2="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fde047" />
+      <stop offset="1" stop-color="#f97316" />
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)" />
+  <rect x="64" y="64" width="896" height="896" rx="200" stroke="#3b82f6" stroke-width="24" stroke-opacity="0.45" />
+  <!-- Database cylinder -->
+  <ellipse cx="448" cy="340" rx="210" ry="74" fill="#3b82f6" fill-opacity="0.22" stroke="#60a5fa" stroke-width="36" />
+  <path d="M238 340v344c0 41 94 74 210 74s210-33 210-74V340" stroke="#60a5fa" stroke-width="36" stroke-linecap="round" />
+  <path d="M238 512c0 41 94 74 210 74s210-33 210-74" stroke="#60a5fa" stroke-width="32" stroke-linecap="round" />
+  <!-- Forge spark -->
+  <path d="M744 210l-96 196h104l-64 176 172-234H750l-6-138z" fill="url(#spark)" stroke="#fff7ed" stroke-width="14" stroke-linejoin="round" />
+</svg>

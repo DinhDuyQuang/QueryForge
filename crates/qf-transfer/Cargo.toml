@@ -1,0 +1,32 @@
+[package]
+name = "qf-transfer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+qf-core = { path = "../qf-core" }
+qf-db = { path = "../qf-db" }
+qf-sql = { path = "../qf-sql" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+ts-rs.workspace = true
+mysql_async.workspace = true
+flate2.workspace = true
+csv.workspace = true
+base64.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[features]
+it = []
+
+[lints]
+workspace = true

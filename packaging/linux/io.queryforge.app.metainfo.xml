@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.queryforge.app</id>
+  <name>QueryForge</name>
+  <summary>Offline-first MySQL administration &amp; SQL editor</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <description>
+    <p>
+      QueryForge is an offline-first, high-performance MySQL administration and SQL editor
+      built with Tauri 2 (Rust) and Svelte 5.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.queryforge.app.desktop</launchable>
+  <provides>
+    <binary>queryforge</binary>
+  </provides>
+  <categories>
+    <category>Development</category>
+    <category>Database</category>
+  </categories>
+</component>

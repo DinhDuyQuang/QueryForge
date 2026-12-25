@@ -1,0 +1,26 @@
+# Build artifacts
+/target/
+**/target/
+ui/dist/
+ui/node_modules/
+node_modules/
+
+# Local databases, vaults, backups & logs
+*.db
+*.db-wal
+*.db-shm
+*.bak-*
+secrets.vault
+*.log
+
+# Generated SSH test keys
+tests/fixtures/ssh/id_*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
