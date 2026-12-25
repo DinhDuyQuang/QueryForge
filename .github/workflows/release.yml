@@ -23,7 +23,9 @@ jobs:
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
       - run: pnpm --dir ui install --frozen-lockfile
-      - run: pnpm --dir ui exec tauri build --bundles nsis
+      - name: Build Windows NSIS installer
+        shell: cmd
+        run: ui\node_modules\.bin\tauri.cmd build --bundles nsis
       - name: Package Windows Portable ZIP
         shell: pwsh
         run: ./scripts/package-portable.ps1
@@ -50,9 +52,10 @@ jobs:
       - name: Install WebKitGTK & RPM dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsecret-1-dev rpm patchelf
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev pkg-config libsecret-1-dev rpm patchelf
       - run: pnpm --dir ui install --frozen-lockfile
-      - run: pnpm --dir ui exec tauri build --bundles deb,rpm
+      - name: Build Linux DEB & RPM packages
+        run: ./ui/node_modules/.bin/tauri build --bundles deb,rpm
       - uses: actions/upload-artifact@v4
         with:
           name: linux-deb-rpm-artifacts
@@ -60,7 +63,7 @@ jobs:
             target/release/bundle/deb/*.deb
             target/release/bundle/rpm/*.rpm
 
-  publish-draft-release:
+  publish-release:
     needs: [build-windows, build-linux-deb-rpm]
     runs-on: ubuntu-22.04
     steps:

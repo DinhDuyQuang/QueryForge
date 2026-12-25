@@ -26,6 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
+        with:
+          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -61,6 +63,8 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - uses: pnpm/action-setup@v4
+        with:
+          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -70,7 +74,13 @@ jobs:
       - run: pnpm --dir ui build
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      - run: pnpm --dir ui exec tauri build --no-bundle
+      - name: Tauri build check (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: ui\node_modules\.bin\tauri.cmd build --no-bundle
+      - name: Tauri build check (Linux)
+        if: runner.os == 'Linux'
+        run: ./ui/node_modules/.bin/tauri build --no-bundle
 
   integration:
     name: Integration Tests (Docker Fixtures)
@@ -91,6 +101,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
       - uses: pnpm/action-setup@v4
+        with:
+          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -109,7 +121,7 @@ jobs:
       - name: Regenerate and verify ts-rs bindings
         run: |
           if [ -d "ui/src/lib/ipc/bindings" ]; then
-            cargo test --workspace
+            cargo test -p qf-core -p qf-store -p qf-sql -p qf-db -p qf-transfer
             git diff --exit-code ui/src/lib/ipc/bindings
           else
             echo "ts-rs bindings directory not yet created (scheduled for P1-T07)."
