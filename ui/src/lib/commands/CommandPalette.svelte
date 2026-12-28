@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '../components/Button.svelte';
   import Dialog from '../components/Dialog.svelte';
   import Input from '../components/Input.svelte';
   import Icon from '../icons/Icon.svelte';
@@ -91,6 +92,9 @@
       {/if}
     </ul>
   </div>
+  {#snippet footer()}
+    <Button variant="ghost" onclick={onClose}>{t('common.close')}</Button>
+  {/snippet}
 </Dialog>
 
 <style>

@@ -67,10 +67,22 @@ jobs:
     needs: [build-windows, build-linux-deb-rpm]
     runs-on: ubuntu-22.04
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          awk -v ver="$VER" '
+            $0 ~ "^## \\[" ver "\\]" { flag=1; next }
+            /^## \[/ && flag { exit }
+            flag { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "Release ${GITHUB_REF_NAME}" > release-notes.md
+          fi
       - name: Flatten artifacts & compute SHA256SUMS
         run: |
           mkdir -p release-files
@@ -80,6 +92,8 @@ jobs:
           sha256sum * > SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:
+          name: QueryForge ${{ github.ref_name }}
+          body_path: release-notes.md
           draft: false
           generate_release_notes: true
           files: release-files/*

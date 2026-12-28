@@ -8,7 +8,12 @@
     type ContextMenuItem,
   } from '../components';
   import { getActiveSession } from '../connections/store.svelte';
-  import { getDefaultSchemaOverride } from '../schema/store.svelte';
+  import {
+    changeDefaultSchema,
+    getCachedSchemas,
+    getDefaultSchemaOverride,
+    loadSchemas,
+  } from '../schema/store.svelte';
   import SqlGuidePanel from '../guide/SqlGuidePanel.svelte';
   import Icon from '../icons/Icon.svelte';
   import { t } from '../i18n/index.svelte';
@@ -38,6 +43,7 @@
     selectTab,
     setConnectionRowLimitForTab,
     stopTabQuery,
+    syncTabsSchemaForSession,
     toggleTabAutocommit,
     updateTabContent,
     updateTabCursor,
@@ -63,6 +69,8 @@
   let menuY = $state(0);
   let menuTabId = $state('');
   let renameValue = $state('');
+  let switchingSchema = $state(false);
+  let runningElapsedMs = $state(0);
 
   const tabs = $derived(getEditorTabs());
   const activeTabId = $derived(getActiveTabId());
@@ -70,6 +78,9 @@
   const activeSession = $derived(getActiveSession());
   const prompt = $derived(getPendingPrompt());
   const settings = $derived(getAppSettings());
+  const availableSchemas = $derived(
+    activeSession ? getCachedSchemas(activeSession.session_id) : [],
+  );
   const effectiveSchema = $derived(
     activeTab?.currentSchema ??
       (activeSession
@@ -77,6 +88,25 @@
         : null),
   );
   const effectiveLimit = $derived(activeTab ? getEffectiveRowLimit(activeTab) : 1000);
+
+  $effect(() => {
+    if (activeSession && availableSchemas.length === 0) {
+      void loadSchemas(activeSession.session_id);
+    }
+  });
+
+  $effect(() => {
+    if (!activeTab?.isRunning) {
+      runningElapsedMs = 0;
+      return;
+    }
+    const base = activeTab.startedAt ?? Date.now();
+    runningElapsedMs = Math.max(0, Date.now() - base);
+    const timer = setInterval(() => {
+      runningElapsedMs = Math.max(0, Date.now() - base);
+    }, 100);
+    return () => clearInterval(timer);
+  });
 
   $effect(() => {
     if (prompt?.kind === 'rename') {
@@ -181,6 +211,22 @@
     void setConnectionRowLimitForTab(activeTab, val);
   }
 
+  async function handleDefaultSchemaChange(ev: Event): Promise<void> {
+    if (!activeSession) return;
+    const nextSchema = (ev.currentTarget as HTMLSelectElement).value;
+    if (!nextSchema) return;
+    switchingSchema = true;
+    try {
+      await changeDefaultSchema(activeSession.session_id, nextSchema);
+      syncTabsSchemaForSession(activeSession.connection_id, nextSchema);
+      pushToast(t('editor.defaultSchemaChanged', { schema: nextSchema }), 'info');
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      switchingSchema = false;
+    }
+  }
+
   function formatProgressText(tab: EditorTabState): string {
     const p = tab.progress;
     if (!p) return t('editor.running');
@@ -258,6 +304,7 @@
           variant="primary"
           size="sm"
           icon="execute"
+          loading={activeTab.isRunning}
           disabled={!activeSession || activeTab.isRunning}
           onclick={executeActiveAllOrSelection}
         >
@@ -281,6 +328,12 @@
         >
           {t('editor.stop')}
         </Button>
+        {#if activeTab.isRunning}
+          <span class="qf-running-pill" role="status" aria-live="polite">
+            <Icon name="loading" size={12} spin />
+            <span>{t('editor.running')} ({runningElapsedMs} ms)</span>
+          </span>
+        {/if}
         <Button variant="ghost" size="sm" icon="code" onclick={formatActiveTab}>
           {t('editor.format')}
         </Button>
@@ -309,6 +362,22 @@
       </div>
 
       <div class="qf-toolbar-group">
+        <label class="qf-toolbar-label" title={t('editor.defaultSchemaLabel')}>
+          <Icon name="schema" size={13} />
+          <select
+            class="qf-schema-select"
+            aria-label={t('editor.defaultSchemaLabel')}
+            disabled={!activeSession || activeTab.isRunning || switchingSchema}
+            value={effectiveSchema ?? ''}
+            onchange={handleDefaultSchemaChange}
+          >
+            <option value="" disabled>{t('app.noSchema')}</option>
+            {#each availableSchemas as s (s.name)}
+              <option value={s.name}>{s.name}</option>
+            {/each}
+          </select>
+        </label>
+
         <label class="qf-toolbar-label">
           <span>{t('editor.limitLabel')}</span>
           <select class="qf-limit-select" value={effectiveLimit} onchange={handleLimitChange}>
@@ -694,13 +763,31 @@
     color: var(--fg-muted);
   }
 
-  .qf-limit-select {
+  .qf-limit-select,
+  .qf-schema-select {
     background-color: var(--bg-panel);
     color: var(--fg-default);
     border: var(--qf-border-width) solid var(--border);
     border-radius: var(--radius-control);
     padding: 2px 6px;
     font-size: 12px;
+  }
+
+  .qf-schema-select {
+    max-width: 170px;
+  }
+
+  .qf-running-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: var(--radius-control);
+    border: var(--qf-border-width) solid var(--accent);
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
   }
 
   .qf-toolbar-check {

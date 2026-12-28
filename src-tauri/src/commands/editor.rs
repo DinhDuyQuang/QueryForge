@@ -74,6 +74,7 @@ pub async fn execute_sql(
     let (tx, rx) = tokio::sync::oneshot::channel();
     let tab_id_for_task = tab_id.clone();
     let session_id_for_task = session_id.clone();
+    let sql_text_for_history = sql_text.clone();
     let app_for_task = app.clone();
 
     let task_id: TaskId = state
@@ -124,6 +125,13 @@ pub async fn execute_sql(
     state.active_tab_tasks.lock().await.remove(&tab_id);
 
     if let Ok(ref rep) = report {
+        crate::commands::history::record_execution_history(
+            &state,
+            &session_id,
+            &sql_text_for_history,
+            rep,
+        )
+        .await;
         for stmt in &rep.statements {
             for rs in &stmt.result_sets {
                 let src = if stmt.kind == "SELECT" {

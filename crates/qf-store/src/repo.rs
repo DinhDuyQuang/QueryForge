@@ -99,6 +99,40 @@ pub struct WorkspaceState {
     pub active_tab_id: Option<String>,
 }
 
+/// Persisted SQL execution history record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct QueryHistoryRecord {
+    pub id: String,
+    pub connection_id: Option<String>,
+    pub connection_name: String,
+    pub schema_name: Option<String>,
+    pub sql_text: String,
+    pub row_count: i64,
+    pub duration_ms: i64,
+    pub status: String,
+    pub error_message: Option<String>,
+    pub executed_at: String,
+}
+
+/// Filter parameters for querying execution history.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct QueryHistoryFilter {
+    pub connection_name: Option<String>,
+    pub schema_name: Option<String>,
+    pub search: Option<String>,
+    pub limit: Option<i64>,
+}
+
+/// Distinct connection names and schema names stored in query history.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct QueryHistoryFacets {
+    pub connections: Vec<String>,
+    pub schemas: Vec<String>,
+}
+
 /// Inserts or updates a folder.
 ///
 /// # Errors
@@ -1076,6 +1110,212 @@ impl Store {
         self.with_conn(move |conn| update_connection_row_limit(conn, &connection_id, row_limit))
             .await
     }
+
+    /// Inserts a query history record.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] on SQLite failure.
+    pub async fn insert_query_history(&self, rec: QueryHistoryRecord) -> Result<(), AppError> {
+        self.with_conn(move |conn| insert_query_history(conn, &rec))
+            .await
+    }
+
+    /// Lists query history records matching `filter`.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] on SQLite failure.
+    pub async fn list_query_history(
+        &self,
+        filter: QueryHistoryFilter,
+    ) -> Result<Vec<QueryHistoryRecord>, AppError> {
+        self.with_conn(move |conn| list_query_history(conn, &filter))
+            .await
+    }
+
+    /// Lists distinct connection and schema names stored in query history.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] on SQLite failure.
+    pub async fn list_query_history_facets(
+        &self,
+        connection_name: Option<String>,
+    ) -> Result<QueryHistoryFacets, AppError> {
+        self.with_conn(move |conn| list_query_history_facets(conn, connection_name.as_deref()))
+            .await
+    }
+
+    /// Deletes a single query history record by `id`.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] on SQLite failure.
+    pub async fn delete_query_history(&self, id: String) -> Result<(), AppError> {
+        self.with_conn(move |conn| delete_query_history(conn, &id))
+            .await
+    }
+
+    /// Clears all stored query history records.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] on SQLite failure.
+    pub async fn clear_query_history(&self) -> Result<(), AppError> {
+        self.with_conn(clear_query_history).await
+    }
+}
+
+/// Inserts a query history record into SQLite.
+///
+/// # Errors
+/// Returns [`AppError`] on SQLite failure.
+pub fn insert_query_history(conn: &Connection, rec: &QueryHistoryRecord) -> Result<(), AppError> {
+    conn.execute(
+        "INSERT INTO query_history (
+            id, connection_id, connection_name, schema_name, sql_text,
+            row_count, duration_ms, status, error_message, executed_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![
+            rec.id,
+            rec.connection_id,
+            rec.connection_name,
+            rec.schema_name,
+            rec.sql_text,
+            rec.row_count,
+            rec.duration_ms,
+            rec.status,
+            rec.error_message,
+            rec.executed_at,
+        ],
+    )
+    .map_err(map_rusqlite_error)?;
+    Ok(())
+}
+
+/// Lists query history records matching `filter`, ordered newest first.
+///
+/// # Errors
+/// Returns [`AppError`] on SQLite failure.
+pub fn list_query_history(
+    conn: &Connection,
+    filter: &QueryHistoryFilter,
+) -> Result<Vec<QueryHistoryRecord>, AppError> {
+    let conn_filter = filter
+        .connection_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let schema_filter = filter
+        .schema_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let search_pattern = filter
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| format!("%{s}%"));
+    let limit = filter.limit.unwrap_or(500).clamp(1, 5000);
+
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, connection_id, connection_name, schema_name, sql_text,
+                    row_count, duration_ms, status, error_message, executed_at
+             FROM query_history
+             WHERE (?1 IS NULL OR connection_name = ?1)
+               AND (?2 IS NULL OR schema_name = ?2)
+               AND (?3 IS NULL OR sql_text LIKE ?3)
+             ORDER BY executed_at DESC, rowid DESC
+             LIMIT ?4",
+        )
+        .map_err(map_rusqlite_error)?;
+
+    let rows = stmt
+        .query_map(
+            params![conn_filter, schema_filter, search_pattern, limit],
+            |row| {
+                Ok(QueryHistoryRecord {
+                    id: row.get(0)?,
+                    connection_id: row.get(1)?,
+                    connection_name: row.get(2)?,
+                    schema_name: row.get(3)?,
+                    sql_text: row.get(4)?,
+                    row_count: row.get(5)?,
+                    duration_ms: row.get(6)?,
+                    status: row.get(7)?,
+                    error_message: row.get(8)?,
+                    executed_at: row.get(9)?,
+                })
+            },
+        )
+        .map_err(map_rusqlite_error)?;
+
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(map_rusqlite_error)
+}
+
+/// Lists distinct connection names and schema names stored in `query_history`.
+///
+/// # Errors
+/// Returns [`AppError`] on SQLite failure.
+pub fn list_query_history_facets(
+    conn: &Connection,
+    connection_name: Option<&str>,
+) -> Result<QueryHistoryFacets, AppError> {
+    let conn_filter = connection_name.map(str::trim).filter(|s| !s.is_empty());
+
+    let mut conn_stmt = conn
+        .prepare(
+            "SELECT DISTINCT connection_name
+             FROM query_history
+             WHERE TRIM(connection_name) != ''
+             ORDER BY connection_name COLLATE NOCASE ASC",
+        )
+        .map_err(map_rusqlite_error)?;
+    let connections = conn_stmt
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(map_rusqlite_error)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(map_rusqlite_error)?;
+
+    let mut schema_stmt = conn
+        .prepare(
+            "SELECT DISTINCT schema_name
+             FROM query_history
+             WHERE schema_name IS NOT NULL
+               AND TRIM(schema_name) != ''
+               AND (?1 IS NULL OR connection_name = ?1)
+             ORDER BY schema_name COLLATE NOCASE ASC",
+        )
+        .map_err(map_rusqlite_error)?;
+    let schemas = schema_stmt
+        .query_map(params![conn_filter], |row| row.get::<_, String>(0))
+        .map_err(map_rusqlite_error)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(map_rusqlite_error)?;
+
+    Ok(QueryHistoryFacets {
+        connections,
+        schemas,
+    })
+}
+
+/// Deletes a single query history record by `id`.
+///
+/// # Errors
+/// Returns [`AppError`] on SQLite failure.
+pub fn delete_query_history(conn: &Connection, id: &str) -> Result<(), AppError> {
+    conn.execute("DELETE FROM query_history WHERE id = ?1", params![id])
+        .map_err(map_rusqlite_error)?;
+    Ok(())
+}
+
+/// Clears all query history records.
+///
+/// # Errors
+/// Returns [`AppError`] on SQLite failure.
+pub fn clear_query_history(conn: &Connection) -> Result<(), AppError> {
+    conn.execute("DELETE FROM query_history", [])
+        .map_err(map_rusqlite_error)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1337,5 +1577,100 @@ mod tests {
             .await
             .expect("delete tab");
         assert_eq!(store.list_editor_tabs().await.expect("list").len(), 1);
+    }
+
+    #[tokio::test]
+    async fn query_history_insert_filter_facets_delete_clear() {
+        let store = Store::open_in_memory().expect("in-memory");
+        store
+            .insert_query_history(QueryHistoryRecord {
+                id: "h1".to_string(),
+                connection_id: Some("c1".to_string()),
+                connection_name: "Localhost".to_string(),
+                schema_name: Some("shop".to_string()),
+                sql_text: "SELECT * FROM users".to_string(),
+                row_count: 15,
+                duration_ms: 12,
+                status: "success".to_string(),
+                error_message: None,
+                executed_at: "1700000001000".to_string(),
+            })
+            .await
+            .expect("insert h1");
+        store
+            .insert_query_history(QueryHistoryRecord {
+                id: "h2".to_string(),
+                connection_id: Some("c2".to_string()),
+                connection_name: "Staging".to_string(),
+                schema_name: Some("billing".to_string()),
+                sql_text: "SELECT * FROM invoices".to_string(),
+                row_count: 0,
+                duration_ms: 5,
+                status: "failed".to_string(),
+                error_message: Some("Table not found".to_string()),
+                executed_at: "1700000002000".to_string(),
+            })
+            .await
+            .expect("insert h2");
+
+        let all = store
+            .list_query_history(QueryHistoryFilter::default())
+            .await
+            .expect("list all");
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].id, "h2");
+
+        let by_conn = store
+            .list_query_history(QueryHistoryFilter {
+                connection_name: Some("Localhost".to_string()),
+                ..Default::default()
+            })
+            .await
+            .expect("filter conn");
+        assert_eq!(by_conn.len(), 1);
+        assert_eq!(by_conn[0].id, "h1");
+
+        let by_schema = store
+            .list_query_history(QueryHistoryFilter {
+                schema_name: Some("billing".to_string()),
+                ..Default::default()
+            })
+            .await
+            .expect("filter schema");
+        assert_eq!(by_schema.len(), 1);
+        assert_eq!(by_schema[0].id, "h2");
+
+        let facets_all = store
+            .list_query_history_facets(None)
+            .await
+            .expect("facets all");
+        assert_eq!(facets_all.connections, vec!["Localhost", "Staging"]);
+        assert_eq!(facets_all.schemas, vec!["billing", "shop"]);
+
+        let facets_local = store
+            .list_query_history_facets(Some("Localhost".to_string()))
+            .await
+            .expect("facets local");
+        assert_eq!(facets_local.schemas, vec!["shop"]);
+
+        store
+            .delete_query_history("h1".to_string())
+            .await
+            .expect("delete h1");
+        assert_eq!(
+            store
+                .list_query_history(QueryHistoryFilter::default())
+                .await
+                .expect("after delete")
+                .len(),
+            1
+        );
+
+        store.clear_query_history().await.expect("clear");
+        assert!(store
+            .list_query_history(QueryHistoryFilter::default())
+            .await
+            .expect("after clear")
+            .is_empty());
     }
 }

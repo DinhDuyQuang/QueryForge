@@ -3,7 +3,7 @@
 use rusqlite_migration::{Migrations, M};
 
 /// Latest schema version matching the number of migrations in [`migrations()`].
-pub const LATEST_SCHEMA_VERSION: usize = 2;
+pub const LATEST_SCHEMA_VERSION: usize = 3;
 
 const V1_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS folders (
@@ -92,8 +92,27 @@ CREATE TABLE IF NOT EXISTS workspace_state (
 );
 "#;
 
+const V3_SQL: &str = r#"
+CREATE TABLE IF NOT EXISTS query_history (
+    id TEXT PRIMARY KEY,
+    connection_id TEXT,
+    connection_name TEXT NOT NULL,
+    schema_name TEXT,
+    sql_text TEXT NOT NULL,
+    row_count INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL,
+    error_message TEXT,
+    executed_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_query_history_executed_at ON query_history(executed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_query_history_conn_name ON query_history(connection_name);
+CREATE INDEX IF NOT EXISTS idx_query_history_schema_name ON query_history(schema_name);
+"#;
+
 /// Returns the ordered list of database migrations.
 #[must_use]
 pub fn migrations() -> Migrations<'static> {
-    Migrations::new(vec![M::up(V1_SQL), M::up(V2_SQL)])
+    Migrations::new(vec![M::up(V1_SQL), M::up(V2_SQL), M::up(V3_SQL)])
 }

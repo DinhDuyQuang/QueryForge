@@ -7,5 +7,8 @@ pub mod repo;
 pub mod secrets;
 
 pub use db::Store;
-pub use repo::{ConnectionRecord, DiagramLayoutRecord, FolderRecord, KnownHostRecord};
+pub use repo::{
+    ConnectionRecord, DiagramLayoutRecord, FolderRecord, KnownHostRecord, QueryHistoryFacets,
+    QueryHistoryFilter, QueryHistoryRecord,
+};
 pub use secrets::{ActiveSecretBackendKind, SecretBackend, SecretKind, SecretManager, SecretMode};

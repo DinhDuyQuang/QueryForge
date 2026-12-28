@@ -1,9 +1,12 @@
 <script lang="ts">
+  import { Button } from '../components';
   import { t } from '../i18n/index.svelte';
   import Icon from '../icons/Icon.svelte';
   import type { ExecutionReport } from '../ipc/bindings/ExecutionReport';
+  import type { QueryProgressEvent } from '../ipc/bindings/QueryProgressEvent';
   import type { ResultSetData } from '../ipc/bindings/ResultSetData';
   import { resultRelease } from '../ipc/results';
+  import OutputPanel from './OutputPanel.svelte';
   import ResultGrid from './ResultGrid.svelte';
 
   interface ResultTabItem {
@@ -20,14 +23,43 @@
     sessionId: string;
     tabId: string;
     report: ExecutionReport | null;
+    isRunning?: boolean;
+    startedAt?: number | null;
+    progress?: QueryProgressEvent | null;
+    onStopQuery?: () => void;
+    onSelectErrorLine?: (line: number) => void;
     onOrderByServer?: (newSql: string) => void;
   }
 
-  let { sessionId, tabId, report, onOrderByServer }: Props = $props();
+  let {
+    sessionId,
+    tabId,
+    report,
+    isRunning = false,
+    startedAt = null,
+    progress = null,
+    onStopQuery,
+    onSelectErrorLine,
+    onOrderByServer,
+  }: Props = $props();
 
   let resultTabs = $state<ResultTabItem[]>([]);
   let activeResultId = $state('');
   let lastSeenTaskId = '';
+  let elapsedMs = $state(0);
+
+  $effect(() => {
+    if (!isRunning) {
+      elapsedMs = 0;
+      return;
+    }
+    const base = startedAt ?? Date.now();
+    elapsedMs = Math.max(0, Date.now() - base);
+    const timer = setInterval(() => {
+      elapsedMs = Math.max(0, Date.now() - base);
+    }, 100);
+    return () => clearInterval(timer);
+  });
 
   $effect(() => {
     if (!report || report.task_id === lastSeenTaskId) return;
@@ -60,6 +92,38 @@
   });
 
   const activeItem = $derived(resultTabs.find((rt) => rt.id === activeResultId) ?? null);
+  const reportSummary = $derived.by(() => {
+    if (!report) return null;
+    const ms = Number(report.total_duration_ms);
+    if (report.failed_count > 0) {
+      return {
+        kind: 'failed' as const,
+        text: t('results.statusFailed', { count: report.failed_count, ms }),
+      };
+    }
+    if (report.cancelled) {
+      return {
+        kind: 'cancelled' as const,
+        text: t('results.statusCancelled', { ms }),
+      };
+    }
+    const hasResultSets = report.statements.some((s) => s.result_sets.length > 0);
+    if (hasResultSets) {
+      const rows = report.statements.reduce(
+        (acc, s) => acc + s.result_sets.reduce((rAcc, rs) => rAcc + rs.total_rows_fetched, 0),
+        0,
+      );
+      return {
+        kind: 'success' as const,
+        text: t('results.statusSuccessRows', { rows, ms }),
+      };
+    }
+    const affected = report.statements.reduce((acc, s) => acc + Number(s.rows_affected), 0);
+    return {
+      kind: 'success' as const,
+      text: t('results.statusSuccessAffected', { rows: affected, ms }),
+    };
+  });
 
   function togglePin(id: string): void {
     resultTabs = resultTabs.map((rt) => (rt.id === id ? { ...rt, pinned: !rt.pinned } : rt));
@@ -67,9 +131,50 @@
 </script>
 
 <div class="qf-results-panel">
-  {#if resultTabs.length === 0}
-    <p class="qf-results-empty">{t('shell.bottomResultsEmpty')}</p>
-  {:else}
+  {#if isRunning}
+    <div class="qf-results-running" role="status" aria-live="polite">
+      <Icon name="loading" size={22} spin />
+      <div class="qf-results-running-info">
+        <strong>{t('editor.runningQuery')}</strong>
+        <span class="qf-results-running-meta">
+          {#if progress}
+            {progress.total_statements > 1
+              ? t('editor.progressBatch', {
+                  current: progress.current_index + 1,
+                  total: progress.total_statements,
+                  pct: progress.percent,
+                })
+              : t('editor.progressSingle', {
+                  phase: progress.phase,
+                  rows: progress.rows_fetched,
+                  ms: elapsedMs,
+                })}
+          {:else}
+            {t('editor.elapsedMs', { ms: elapsedMs })}
+          {/if}
+        </span>
+      </div>
+      {#if onStopQuery}
+        <Button variant="danger" size="sm" icon="stop" onclick={onStopQuery}>
+          {t('editor.stop')}
+        </Button>
+      {/if}
+    </div>
+  {:else if report && (report.failed_count > 0 || report.cancelled)}
+    {#if reportSummary}
+      <div class="qf-exec-banner is-{reportSummary.kind}">
+        <Icon name={reportSummary.kind === 'failed' ? 'error' : 'warning'} size={13} />
+        <span>{reportSummary.text}</span>
+      </div>
+    {/if}
+    <OutputPanel {sessionId} {onSelectErrorLine} />
+  {:else if resultTabs.length > 0}
+    {#if reportSummary}
+      <div class="qf-exec-banner is-{reportSummary.kind}">
+        <Icon name="success" size={13} />
+        <span>{reportSummary.text}</span>
+      </div>
+    {/if}
     <div class="qf-rtabs-bar">
       {#each resultTabs as rt (rt.id)}
         <div
@@ -111,6 +216,16 @@
         }}
       />
     {/if}
+  {:else if report}
+    {#if reportSummary}
+      <div class="qf-exec-banner is-{reportSummary.kind}">
+        <Icon name="success" size={13} />
+        <span>{reportSummary.text}</span>
+      </div>
+    {/if}
+    <OutputPanel {sessionId} {onSelectErrorLine} />
+  {:else}
+    <p class="qf-results-empty">{t('shell.bottomResultsEmpty')}</p>
   {/if}
 </div>
 
@@ -127,6 +242,55 @@
     margin: auto;
     color: var(--fg-muted);
     font-size: 12px;
+  }
+
+  .qf-results-running {
+    margin: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--qf-space-4);
+    padding: var(--qf-space-4) var(--qf-space-5);
+    border-radius: var(--radius-panel);
+    border: var(--qf-border-width) solid var(--accent);
+    background-color: var(--bg-elevated);
+    color: var(--accent);
+  }
+
+  .qf-results-running-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    color: var(--fg-default);
+    font-size: 12px;
+  }
+
+  .qf-results-running-meta {
+    color: var(--fg-muted);
+    font-size: 11px;
+  }
+
+  .qf-exec-banner {
+    display: flex;
+    align-items: center;
+    gap: var(--qf-space-2);
+    padding: 4px var(--qf-space-4);
+    font-size: 12px;
+    font-weight: 500;
+    border-bottom: var(--qf-border-width) solid var(--border);
+    background-color: var(--bg-elevated);
+    flex-shrink: 0;
+  }
+
+  .qf-exec-banner.is-success {
+    color: var(--success);
+  }
+
+  .qf-exec-banner.is-failed {
+    color: var(--danger);
+  }
+
+  .qf-exec-banner.is-cancelled {
+    color: var(--warning);
   }
 
   .qf-rtabs-bar {

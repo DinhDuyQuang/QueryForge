@@ -12,9 +12,11 @@
   import type EditorWorkspace from './lib/editor/EditorWorkspace.svelte';
   import {
     applyRoutineReport,
+    clearQueryErrorDialog,
     createNewTab,
     cycleTab,
     getActiveTab,
+    getQueryErrorDialog,
     initEditorSession,
     openObjectDdlTab,
     openSqlFileInTab,
@@ -89,6 +91,7 @@
 
   const activeSession = $derived(getActiveSession());
   const sessionId = $derived(activeSession?.session_id ?? '');
+  const queryError = $derived(getQueryErrorDialog());
 
   function openNewConnection(folderId: string | null = null): void {
     editingConn = null;
@@ -133,6 +136,13 @@
         icon: 'settings',
         keybinding: 'Ctrl+,',
         handler: () => (settingsOpen = true),
+      },
+      {
+        id: 'app.history',
+        labelKey: 'commands.openHistory',
+        category: 'App',
+        icon: 'history',
+        handler: () => (activeActivity = 'history'),
       },
       {
         id: 'conn.new',
@@ -496,7 +506,88 @@
 
 <SettingsDialog bind:open={settingsOpen} onClose={() => (settingsOpen = false)} />
 <CommandPalette bind:open={paletteOpen} onClose={() => (paletteOpen = false)} />
+<Dialog
+  open={queryError !== null}
+  title={queryError?.title ?? t('editor.execFailedTitle')}
+  width="520px"
+  onClose={clearQueryErrorDialog}
+>
+  {#if queryError}
+    <div class="qf-err-dialog-list">
+      {#each queryError.items as item, idx (idx)}
+        <div class="qf-err-dialog-item">
+          <div class="qf-err-dialog-meta">
+            {#if item.code !== null}
+              <span class="qf-err-badge">{t('editor.errorCodeLabel', { code: item.code })}</span>
+            {/if}
+            {#if item.line !== null}
+              <span class="qf-err-badge">{t('editor.errorLineLabel', { line: item.line })}</span>
+            {/if}
+          </div>
+          <p class="qf-err-dialog-msg">{item.message}</p>
+          {#if item.sqlPreview}
+            <pre class="qf-err-dialog-sql">{item.sqlPreview}</pre>
+          {/if}
+        </div>
+      {/each}
+    </div>
+  {/if}
+  {#snippet footer()}
+    <Button variant="primary" onclick={clearQueryErrorDialog}>{t('common.close')}</Button>
+  {/snippet}
+</Dialog>
 {#if import.meta.env.DEV}
   <IconGallery bind:open={iconGalleryOpen} onClose={() => (iconGalleryOpen = false)} />
 {/if}
 <Toast />
+
+<style>
+  .qf-err-dialog-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--qf-space-3);
+  }
+
+  .qf-err-dialog-item {
+    padding: var(--qf-space-3);
+    border: var(--qf-border-width) solid var(--danger);
+    border-radius: var(--radius-control);
+    background-color: var(--bg-panel);
+  }
+
+  .qf-err-dialog-meta {
+    display: flex;
+    gap: var(--qf-space-2);
+    margin-bottom: var(--qf-space-2);
+  }
+
+  .qf-err-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: var(--radius-control);
+    background-color: var(--bg-elevated);
+    color: var(--danger);
+    border: var(--qf-border-width) solid var(--danger);
+  }
+
+  .qf-err-dialog-msg {
+    margin: 0 0 var(--qf-space-2);
+    color: var(--danger);
+    font-size: 13px;
+    line-height: 1.45;
+    word-break: break-word;
+  }
+
+  .qf-err-dialog-sql {
+    margin: 0;
+    padding: var(--qf-space-2);
+    background-color: var(--bg-app);
+    border: var(--qf-border-width) solid var(--border);
+    border-radius: var(--radius-control);
+    font-size: 11px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--fg-muted);
+  }
+</style>

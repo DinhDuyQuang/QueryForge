@@ -2,6 +2,27 @@
 
 All notable changes to **QueryForge** will be documented in this file.
 
+## [0.2.0] - 2026-12-28
+
+### Added
+- **Offline Query History (`qf-store`, `src-tauri`, `ui`)**:
+  - Added SQLite `query_history` table (migration v3) recording every executed SQL script and stored routine with connection name, schema name, SQL text, row count, duration (`ms`), status, error message, and timestamp.
+  - Added **Query History** workspace accessible from the Activity Bar even when no database connection is active, with Connection & Schema dropdown filters, SQL text search, expandable full SQL details, and one-click Copy SQL.
+- **SQL Editor Default Schema Selector**:
+  - Added a Default Schema dropdown directly in the SQL Editor toolbar to switch schemas without right-clicking in the Object Navigator.
+- **Result Grid Column Header Context Menu**:
+  - Added right-click context menu on column headers in `ResultGrid` with **Copy Column Name** (`Sao chép tên cột`) and toast confirmation.
+- **Query Execution Feedback & Error Popup**:
+  - Merged the bottom `Results` and `Output` tabs into one unified **Results** panel (showing `ResultGrid` on success with result sets, and `OutputPanel` on failure, cancellation, or non-result DML/DDL).
+  - Added clear running indicators (button spinner, toolbar live elapsed badge, status bar indicator, and centered Results running card with Stop button).
+  - Added completion toast notifications and an automatic Error Popup dialog displaying SQL error code, line number, message, and SQL preview.
+
+### Fixed
+- **Strict Popup Close Behavior**: Disabled closing dialogs via backdrop click or `Escape`; all popups now close only via explicit Close/Cancel buttons, header `×`, or after execution completes.
+- **Stored Procedure Execution Dialog (`RoutineExecuteDialog.svelte`)**:
+  - Fixed `structuredClone` `DataCloneError` on Svelte 5 `$state` proxies that prevented stored routines from executing.
+  - Kept input fields empty initially with example/format shown in placeholders and hints, added a live running banner + spinner, and reduced dialog width from `720px` to `460px`.
+
 ## [0.1.0] - 2026-12-26
 
 ### Added

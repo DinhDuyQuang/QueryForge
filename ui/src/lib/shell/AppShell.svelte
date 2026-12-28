@@ -22,10 +22,11 @@
     getEditorTabs,
     getEffectiveRowLimit,
     runTabQuery,
+    stopTabQuery,
   } from '../editor/tabs-store.svelte';
   import DiagramWorkspace from '../diagram/DiagramWorkspace.svelte';
   import SqlGuideWorkspace from '../guide/SqlGuideWorkspace.svelte';
-  import OutputPanel from '../results/OutputPanel.svelte';
+  import QueryHistoryWorkspace from '../history/QueryHistoryWorkspace.svelte';
   import ResultsPanel from '../results/ResultsPanel.svelte';
   import SchemaNavigator from '../schema/SchemaNavigator.svelte';
   import SchemaTransferWizard from '../transfer/SchemaTransferWizard.svelte';
@@ -34,7 +35,7 @@
   import { getBackgroundStyle } from '../themes/backgrounds';
   import { getAppSettings, patchSettings } from '../settings/store.svelte';
 
-  export type ActivityView = 'home' | 'workspace' | 'guide';
+  export type ActivityView = 'home' | 'workspace' | 'history' | 'guide';
   export type WorkspaceTool = 'editor' | 'users' | 'diagram' | 'transfer';
 
   interface Props {
@@ -89,7 +90,7 @@
     editorWorkspace = $bindable(),
   }: Props = $props();
 
-  let bottomTab = $state<'results' | 'output' | 'explain'>('results');
+  let bottomTab = $state<'results' | 'explain'>('results');
   let explainReport = $state<QueryAnalysisReport | null>(null);
   let prevExplainReport = $state<QueryAnalysisReport | null>(null);
   let explainLoading = $state(false);
@@ -150,6 +151,12 @@
     }
   });
 
+  $effect(() => {
+    if (activeTab?.isRunning) {
+      bottomTab = 'results';
+    }
+  });
+
   function enterWorkspace(): void {
     workspaceTool = 'editor';
     activeActivity = 'workspace';
@@ -196,6 +203,13 @@
           />
         {/if}
         <IconButton
+          icon="history"
+          label={t('activity.history')}
+          size={18}
+          active={activeActivity === 'history'}
+          onclick={() => onSelectActivity('history')}
+        />
+        <IconButton
           icon="code"
           label={t('activity.guide')}
           size={18}
@@ -240,6 +254,17 @@
             />
           </div>
         </main>
+      {:else if activeActivity === 'history'}
+        <QueryHistoryWorkspace
+          canOpenInEditor={Boolean(activeSession)}
+          onOpenInEditor={(sql, title) => {
+            onOpenSqlQuery(sql, title);
+            if (activeSession) {
+              workspaceTool = 'editor';
+              activeActivity = 'workspace';
+            }
+          }}
+        />
       {:else if activeActivity === 'guide'}
         <SqlGuideWorkspace
           onOpenInEditor={(sql, title) => {
@@ -424,13 +449,6 @@
                         </button>
                         <button
                           type="button"
-                          class="qf-bottom-tab {bottomTab === 'output' ? 'is-active' : ''}"
-                          onclick={() => (bottomTab = 'output')}
-                        >
-                          {t('shell.bottomOutput')}
-                        </button>
-                        <button
-                          type="button"
                           class="qf-bottom-tab {bottomTab === 'explain' ? 'is-active' : ''}"
                           onclick={() => (bottomTab = 'explain')}
                         >
@@ -450,15 +468,12 @@
                           sessionId={activeSession?.session_id ?? ''}
                           tabId={activeTab?.id ?? ''}
                           report={activeTab?.lastReport ?? null}
+                          isRunning={activeTab?.isRunning ?? false}
+                          startedAt={activeTab?.startedAt ?? null}
+                          progress={activeTab?.progress ?? null}
+                          onStopQuery={() => activeTab && void stopTabQuery(activeTab.id)}
                           onOrderByServer={(sql) => {
                             if (activeTab) void runTabQuery(activeTab.id, 'all', sql);
-                          }}
-                        />
-                      {:else if bottomTab === 'output'}
-                        <OutputPanel
-                          sessionId={activeSession?.session_id ?? ''}
-                          onClosePanel={() => {
-                            if (!settings.output.pinned) toggleBottomPanel();
                           }}
                         />
                       {:else}
@@ -509,7 +524,12 @@
       </span>
     </div>
     <div class="qf-status-group">
-      {#if connectProgress}
+      {#if activeTab?.isRunning}
+        <span class="qf-status-item qf-status-running">
+          <Icon name="loading" size={12} spin />
+          {t('editor.running')}
+        </span>
+      {:else if connectProgress}
         <span class="qf-status-item">
           <Icon name="loading" size={12} spin />
           {t('connections.connecting')}
@@ -792,6 +812,11 @@
     display: inline-flex;
     align-items: center;
     gap: var(--qf-space-2);
+  }
+
+  .qf-status-running {
+    color: var(--accent);
+    font-weight: 600;
   }
 
   .qf-status-btn {

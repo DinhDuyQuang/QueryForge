@@ -45,6 +45,9 @@ pub async fn routine_execute(
     args: Vec<RoutineArgInput>,
 ) -> Result<ExecutionReport, AppError> {
     let sessions = state.sessions.clone();
+    let history_session_id = session_id.clone();
+    let history_sql =
+        qf_db::routines::build_routine_invocation_sql(&schema, &name, &routine_type, &args);
     let sink: Arc<dyn TaskEventSink> = Arc::new(TauriTaskSink { app: app.clone() });
     let (tx, rx) = tokio::sync::oneshot::channel();
     let app_for_task = app.clone();
@@ -99,6 +102,13 @@ pub async fn routine_execute(
     state.active_tab_tasks.lock().await.remove(&tab_id);
 
     if let Ok(ref rep) = report {
+        crate::commands::history::record_execution_history(
+            &state,
+            &history_session_id,
+            &history_sql,
+            rep,
+        )
+        .await;
         for stmt in &rep.statements {
             for rs in &stmt.result_sets {
                 state.results.store_result_set(rs, None).await;

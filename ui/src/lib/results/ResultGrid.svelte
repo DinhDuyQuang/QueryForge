@@ -96,6 +96,10 @@
   let menuOpen = $state(false);
   let menuX = $state(0);
   let menuY = $state(0);
+  let headerMenuOpen = $state(false);
+  let headerMenuX = $state(0);
+  let headerMenuY = $state(0);
+  let headerMenuColIdx = $state<number | null>(null);
   let valueEditorOpen = $state(false);
 
   const pageSize = $derived(resultSet.applied_limit ?? 0);
@@ -533,6 +537,22 @@
     ];
   }
 
+  function buildHeaderMenu(): ContextMenuItem[] {
+    const col = headerMenuColIdx !== null ? resultSet.columns[headerMenuColIdx] : null;
+    if (!col) return [];
+    return [
+      {
+        id: 'copy-col-name',
+        label: t('results.copyColumnName'),
+        icon: 'copy',
+        action: () => {
+          void navigator.clipboard?.writeText(col.name);
+          pushToast(t('results.columnNameCopied', { name: col.name }), 'success');
+        },
+      },
+    ];
+  }
+
   const currentPageNum = $derived(pageSize > 0 ? Math.floor(pageOffset / pageSize) + 1 : 1);
   const totalPagesNum = $derived(
     pageSize > 0 && totalRowsCount !== null
@@ -617,6 +637,15 @@
             title={`${resultSet.columns[colIdx].schema}.${resultSet.columns[colIdx].org_table || resultSet.columns[colIdx].table}.${resultSet.columns[colIdx].name} (${resultSet.columns[colIdx].column_type}, ${resultSet.columns[colIdx].is_nullable ? 'NULL' : 'NOT NULL'})`}
             onclick={(e) => void handleSortClick(colIdx, e.shiftKey)}
             onkeydown={(e) => e.key === 'Enter' && void handleSortClick(colIdx, e.shiftKey)}
+            oncontextmenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              menuOpen = false;
+              headerMenuColIdx = colIdx;
+              headerMenuX = e.clientX;
+              headerMenuY = e.clientY;
+              headerMenuOpen = true;
+            }}
           >
             <div class="qf-hcell-name">
               {#if resultSet.columns[colIdx].is_primary_key}
@@ -705,6 +734,7 @@
                     )}
                   oncontextmenu={(e) => {
                     e.preventDefault();
+                    headerMenuOpen = false;
                     activeRow = startVis + vIdx;
                     activeCol = cPos;
                     menuX = e.clientX;
@@ -805,6 +835,14 @@
   y={menuY}
   items={buildCellMenu()}
   onClose={() => (menuOpen = false)}
+/>
+
+<ContextMenu
+  open={headerMenuOpen}
+  x={headerMenuX}
+  y={headerMenuY}
+  items={buildHeaderMenu()}
+  onClose={() => (headerMenuOpen = false)}
 />
 
 <ValueEditorDialog

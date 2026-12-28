@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { SvelteMap } from 'svelte/reactivity';
   import { Button, Dialog, pushToast } from '../components';
+  import { showQueryErrorDialog } from '../editor/tabs-store.svelte';
   import { getLocale, t } from '../i18n/index.svelte';
+  import Icon from '../icons/Icon.svelte';
   import type { ExecutionReport } from '../ipc/bindings/ExecutionReport';
   import type { RoutineArgInput } from '../ipc/bindings/RoutineArgInput';
   import type { RoutineMetadata } from '../ipc/bindings/RoutineMetadata';
+  import type { RoutineParamInfo } from '../ipc/bindings/RoutineParamInfo';
   import { routineExecute, routineGetMetadata } from '../ipc/routines';
   import { validateRoutineParam } from './validator';
 
@@ -30,29 +32,28 @@
     onClose,
   }: Props = $props();
 
-  const lastValuesCache = new SvelteMap<
-    string,
-    Record<string, { value: string; isNull: boolean }>
-  >();
-
   let meta = $state<RoutineMetadata | null>(null);
   let loading = $state(false);
   let running = $state(false);
+  let elapsedMs = $state(0);
   let values = $state<Record<string, { value: string; isNull: boolean }>>({});
+  let touched = $state<Record<string, boolean>>({});
+  let attemptedSubmit = $state(false);
   const locale = $derived(getLocale());
 
   $effect(() => {
     if (!open || !sessionId || !schemaName || !routineName) return;
     loading = true;
     meta = null;
+    touched = {};
+    attemptedSubmit = false;
+    elapsedMs = 0;
     void routineGetMetadata(sessionId, schemaName, routineName, routineType)
       .then((res) => {
         meta = res;
-        const key = `${schemaName}.${routineName}.${routineType}`;
-        const cached = lastValuesCache.get(key) ?? {};
         const nextVals: Record<string, { value: string; isNull: boolean }> = {};
         for (const p of res.params) {
-          nextVals[p.name] = cached[p.name] ?? { value: p.example || '', isNull: false };
+          nextVals[p.name] = { value: '', isNull: false };
         }
         values = nextVals;
       })
@@ -63,6 +64,14 @@
         loading = false;
       });
   });
+
+  function formatPlaceholder(p: RoutineParamInfo): string {
+    const fmt = locale === 'vi' ? p.format_hint_vi : p.format_hint_en;
+    if (p.example) {
+      return `${t('routines.exampleLabel')}: ${p.example}${fmt ? ` (${fmt})` : ''}`;
+    }
+    return fmt || '';
+  }
 
   const errors = $derived.by(() => {
     const map: Record<string, string | null> = {};
@@ -90,21 +99,25 @@
   });
 
   async function handleExecute(): Promise<void> {
-    if (!meta || hasErrors) return;
+    attemptedSubmit = true;
+    if (!meta || hasErrors || running) return;
     running = true;
-    const key = `${schemaName}.${routineName}.${routineType}`;
-    lastValuesCache.set(key, structuredClone(values));
-    const args: RoutineArgInput[] = meta.params.map((p) => {
-      const entry = values[p.name] ?? { value: '', isNull: false };
-      return {
-        name: p.name,
-        mode: p.mode,
-        value: entry.isNull ? null : entry.value,
-        is_null: entry.isNull,
-        data_type: p.data_type,
-      };
-    });
+    elapsedMs = 0;
+    const started = Date.now();
+    const timer = setInterval(() => {
+      elapsedMs = Date.now() - started;
+    }, 100);
     try {
+      const args: RoutineArgInput[] = meta.params.map((p) => {
+        const entry = values[p.name] ?? { value: '', isNull: false };
+        return {
+          name: p.name,
+          mode: p.mode,
+          value: entry.isNull ? null : entry.value,
+          is_null: entry.isNull,
+          data_type: p.data_type,
+        };
+      });
       const report = await routineExecute(
         sessionId,
         tabId || 'routine-tab',
@@ -116,8 +129,14 @@
       onExecuted(report);
       onClose();
     } catch (err) {
-      pushToast(err instanceof Error ? err.message : String(err), 'error');
+      const msg = err instanceof Error ? err.message : String(err);
+      showQueryErrorDialog({
+        title: t('editor.execFailedTitle'),
+        items: [{ code: null, line: null, message: msg, sqlPreview: sqlPreview }],
+      });
+      pushToast(msg, 'error');
     } finally {
+      clearInterval(timer);
       running = false;
     }
   }
@@ -129,12 +148,18 @@
 <Dialog
   bind:open
   title={`${t('routines.executeTitle')} — ${schemaName}.${routineName}`}
-  width="720px"
+  width="460px"
   {onClose}
 >
   {#if loading}
     <p class="qf-rt-status">{t('common.loading')}</p>
   {:else if meta}
+    {#if running}
+      <div class="qf-rt-running" role="status" aria-live="polite">
+        <Icon name="loading" size={14} spin />
+        <span>{t('routines.running')} ({elapsedMs} ms)</span>
+      </div>
+    {/if}
     {#if meta.params.length === 0}
       <p class="qf-rt-status">{t('routines.noParams')}</p>
     {:else}
@@ -149,9 +174,11 @@
                 <label class="qf-rt-null">
                   <input
                     type="checkbox"
+                    disabled={running}
                     checked={getEntry(p.name).isNull}
                     onchange={(e) => {
                       const cur = getEntry(p.name);
+                      touched[p.name] = true;
                       values[p.name] = {
                         ...cur,
                         isNull: (e.currentTarget as HTMLInputElement).checked,
@@ -163,54 +190,58 @@
               {/if}
             </div>
             <p class="qf-rt-desc">
-              {locale === 'vi' ? p.description_vi : p.description_en} ·
               <span class="qf-rt-fmt">{locale === 'vi' ? p.format_hint_vi : p.format_hint_en}</span>
               {#if p.example && p.mode !== 'OUT'}
-                <button
-                  type="button"
-                  class="qf-rt-ex"
-                  onclick={() => {
-                    values[p.name] = { value: p.example, isNull: false };
-                  }}
+                <span class="qf-rt-ex-hint"
+                  >· {t('routines.exampleLabel')}: <code>{p.example}</code></span
                 >
-                  {t('routines.useExample', { ex: p.example })}
-                </button>
               {/if}
             </p>
             {#if p.mode !== 'OUT'}
               {#if p.enum_values.length > 0 && p.data_type === 'enum'}
                 <select
-                  class="qf-rt-input"
-                  disabled={getEntry(p.name).isNull}
+                  class="qf-rt-input {(touched[p.name] || attemptedSubmit) && errors[p.name]
+                    ? 'is-invalid'
+                    : ''}"
+                  disabled={running || getEntry(p.name).isNull}
                   value={getEntry(p.name).value}
                   onchange={(e) => {
                     const cur = getEntry(p.name);
+                    touched[p.name] = true;
                     values[p.name] = {
                       ...cur,
                       value: (e.currentTarget as HTMLSelectElement).value,
                     };
                   }}
                 >
+                  <option value="">-- {t('routines.selectValue')} --</option>
                   {#each p.enum_values as opt (opt)}
                     <option value={opt}>{opt}</option>
                   {/each}
                 </select>
               {:else}
                 <input
-                  class="qf-rt-input {errors[p.name] ? 'is-invalid' : ''}"
+                  class="qf-rt-input {(touched[p.name] || attemptedSubmit) && errors[p.name]
+                    ? 'is-invalid'
+                    : ''}"
                   type="text"
-                  disabled={getEntry(p.name).isNull}
+                  placeholder={formatPlaceholder(p)}
+                  disabled={running || getEntry(p.name).isNull}
                   value={getEntry(p.name).value}
                   oninput={(e) => {
                     const cur = getEntry(p.name);
+                    touched[p.name] = true;
                     values[p.name] = {
                       ...cur,
                       value: (e.currentTarget as HTMLInputElement).value,
                     };
                   }}
+                  onblur={() => {
+                    touched[p.name] = true;
+                  }}
                 />
               {/if}
-              {#if errors[p.name]}
+              {#if (touched[p.name] || attemptedSubmit) && errors[p.name]}
                 <span class="qf-rt-err">{errors[p.name]}</span>
               {/if}
             {/if}
@@ -223,14 +254,15 @@
   {/if}
 
   {#snippet footer()}
-    <Button variant="ghost" onclick={onClose}>{t('common.cancel')}</Button>
+    <Button variant="ghost" onclick={onClose}>{t('common.close')}</Button>
     <Button
       variant="primary"
       icon="execute"
-      disabled={!meta || hasErrors || running}
+      loading={running}
+      disabled={!meta || running}
       onclick={handleExecute}
     >
-      {t('editor.execute')}
+      {running ? t('routines.runningShort') : t('editor.execute')}
     </Button>
   {/snippet}
 </Dialog>
@@ -293,14 +325,23 @@
     color: var(--fg-muted);
   }
 
-  .qf-rt-ex {
-    margin-left: 6px;
-    border: none;
-    background: transparent;
+  .qf-rt-running {
+    display: flex;
+    align-items: center;
+    gap: var(--qf-space-2);
+    padding: var(--qf-space-2) var(--qf-space-3);
+    margin-bottom: var(--qf-space-3);
+    border-radius: var(--radius-control);
+    border: var(--qf-border-width) solid var(--accent);
+    background-color: var(--accent-soft);
     color: var(--accent);
-    cursor: pointer;
-    font-size: 11px;
-    text-decoration: underline;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .qf-rt-ex-hint {
+    margin-left: 4px;
+    color: var(--fg-subtle);
   }
 
   .qf-rt-input {
@@ -333,5 +374,7 @@
     border-radius: var(--radius-control);
     font-size: 11px;
     overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
   }
 </style>

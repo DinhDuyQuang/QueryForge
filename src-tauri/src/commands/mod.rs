@@ -4,6 +4,7 @@ pub mod analyze;
 pub mod connections;
 pub mod diagram;
 pub mod editor;
+pub mod history;
 pub mod meta;
 pub mod results;
 pub mod routines;

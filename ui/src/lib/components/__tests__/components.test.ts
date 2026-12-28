@@ -75,6 +75,33 @@ describe('Foundation UI Components', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it('does not close Dialog on backdrop click or Escape, only via Close/Cancel buttons', async () => {
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    const { container } = render(ConfirmDialog, {
+      props: {
+        open: true,
+        title: 'Strict Dialog',
+        message: 'Must click button to close.',
+        onConfirm,
+        onCancel,
+      },
+    });
+    const backdrop = container.querySelector('.qf-dialog-backdrop') as HTMLElement;
+    expect(backdrop).toBeInTheDocument();
+
+    await fireEvent.click(backdrop);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Strict Dialog' })).toBeInTheDocument();
+
+    await fireEvent.keyDown(backdrop, { key: 'Escape' });
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Strict Dialog' })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
   it('virtualizes 50,000 Tree nodes and renders only visible window', () => {
     const nodes: TreeNodeData[] = Array.from({ length: 50_000 }, (_, i) => ({
       id: `node-${i}`,

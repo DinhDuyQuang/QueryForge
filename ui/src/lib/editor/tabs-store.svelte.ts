@@ -41,6 +41,7 @@ export interface EditorTabState {
   currentSchema: string | null;
   isDirty: boolean;
   isRunning: boolean;
+  startedAt: number | null;
   inTransaction: boolean;
   autoCommit: boolean;
   stopOnError: boolean;
@@ -66,7 +67,75 @@ export type PendingPrompt =
   | { kind: 'external-change'; tabId: string; modifiedMs: number }
   | { kind: 'rename'; tabId: string; currentTitle: string };
 
+export interface QueryErrorItem {
+  code: number | null;
+  line: number | null;
+  message: string;
+  sqlPreview: string;
+}
+
+export interface QueryErrorDialogState {
+  title: string;
+  items: QueryErrorItem[];
+}
+
 let pendingPrompt = $state<PendingPrompt | null>(null);
+let queryErrorDialog = $state<QueryErrorDialogState | null>(null);
+
+export function getQueryErrorDialog(): QueryErrorDialogState | null {
+  return queryErrorDialog;
+}
+
+export function showQueryErrorDialog(state: QueryErrorDialogState): void {
+  queryErrorDialog = state;
+}
+
+export function clearQueryErrorDialog(): void {
+  queryErrorDialog = null;
+}
+
+function notifyExecutionReport(report: ExecutionReport): void {
+  const durationMs = Number(report.total_duration_ms);
+  if (report.failed_count > 0) {
+    const items: QueryErrorItem[] = report.statements
+      .filter((s) => s.status === 'failed')
+      .map((s) => ({
+        code: s.error_code ?? null,
+        line: s.error_line ?? null,
+        message: s.error_message ?? 'SQL Error',
+        sqlPreview: s.sql_preview,
+      }));
+    showQueryErrorDialog({
+      title: t('editor.execFailedTitle'),
+      items:
+        items.length > 0
+          ? items
+          : [{ code: null, line: null, message: 'SQL Error', sqlPreview: '' }],
+    });
+    pushToast(t('editor.execFailedToast', { count: report.failed_count }), 'error');
+    return;
+  }
+
+  if (report.cancelled) {
+    pushToast(t('editor.execCancelledToast'), 'warning');
+    return;
+  }
+
+  const hasResultSets = report.statements.some((s) => s.result_sets.length > 0);
+  if (hasResultSets) {
+    const totalRows = report.statements.reduce(
+      (acc, s) => acc + s.result_sets.reduce((rAcc, rs) => rAcc + rs.total_rows_fetched, 0),
+      0,
+    );
+    pushToast(t('editor.execSuccessRowsToast', { count: totalRows, ms: durationMs }), 'success');
+  } else {
+    const totalAffected = report.statements.reduce((acc, s) => acc + Number(s.rows_affected), 0);
+    pushToast(
+      t('editor.execSuccessAffectedToast', { count: totalAffected, ms: durationMs }),
+      'success',
+    );
+  }
+}
 
 export function getEditorTabs(): EditorTabState[] {
   return tabs;
@@ -161,6 +230,7 @@ export function createNewTab(opts?: {
     currentSchema: opts?.currentSchema ?? sess?.default_schema ?? null,
     isDirty: false,
     isRunning: false,
+    startedAt: null,
     inTransaction: false,
     autoCommit: true,
     stopOnError: true,
@@ -458,8 +528,13 @@ export async function runTabQuery(
   if (!sqlToRun.trim()) return;
 
   tab.isRunning = true;
+  tab.startedAt = Date.now();
   tab.progress = null;
   tab.errorDiagnostic = null;
+
+  if (getAppSettings().ui.bottom_panel_collapsed) {
+    void patchSettings({ ui: { bottom_panel_collapsed: false } });
+  }
 
   try {
     const report = await executeSql(sess.session_id, tab.id, sqlToRun, {
@@ -473,9 +548,7 @@ export async function runTabQuery(
       tab.currentSchema = report.active_schema;
     }
     appendReportToOutput(sess.session_id, report);
-    if (getAppSettings().ui.bottom_panel_collapsed) {
-      void patchSettings({ ui: { bottom_panel_collapsed: false } });
-    }
+    notifyExecutionReport(report);
     const firstFailed = report.statements.find((s) => s.status === 'failed');
     if (firstFailed) {
       tab.errorDiagnostic = {
@@ -485,9 +558,14 @@ export async function runTabQuery(
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
+    showQueryErrorDialog({
+      title: t('editor.execFailedTitle'),
+      items: [{ code: null, line: null, message: msg, sqlPreview: sqlToRun.slice(0, 120) }],
+    });
     pushToast(`${t('editor.execFailedTitle')}: ${msg}`, 'error');
   } finally {
     tab.isRunning = false;
+    tab.startedAt = null;
   }
 }
 
@@ -526,6 +604,19 @@ export async function rollbackActiveTabTx(tabId: string): Promise<void> {
   tab.inTransaction = false;
 }
 
+export function syncTabsSchemaForSession(connectionId: string, schema: string): void {
+  let changed = false;
+  for (const tab of tabs) {
+    if (tab.connectionId === connectionId || tab.connectionId === null) {
+      tab.currentSchema = schema;
+      changed = true;
+    }
+  }
+  if (changed) {
+    scheduleAutosave();
+  }
+}
+
 export function applyRoutineReport(report: ExecutionReport): void {
   const sess = getActiveSession();
   if (sess) appendReportToOutput(sess.session_id, report);
@@ -537,6 +628,7 @@ export function applyRoutineReport(report: ExecutionReport): void {
   if (getAppSettings().ui.bottom_panel_collapsed) {
     void patchSettings({ ui: { bottom_panel_collapsed: false } });
   }
+  notifyExecutionReport(report);
 }
 
 export async function initEditorSession(): Promise<() => void> {
@@ -567,6 +659,7 @@ export async function initEditorSession(): Promise<() => void> {
           currentSchema: rec.current_schema,
           isDirty: rec.is_dirty,
           isRunning: false,
+          startedAt: null,
           inTransaction: false,
           autoCommit: true,
           stopOnError: true,

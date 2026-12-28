@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { t } from '../i18n/index.svelte';
   import IconButton from './IconButton.svelte';
 
   interface Props {
@@ -20,14 +21,6 @@
     onClose?.();
   }
 
-  function handleKeyDown(event: KeyboardEvent): void {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-    }
-  }
-
   $effect(() => {
     if (open && panelEl) {
       const focusable = panelEl.querySelector<HTMLElement>(
@@ -39,14 +32,7 @@
 </script>
 
 {#if open}
-  <div
-    class="qf-dialog-backdrop"
-    role="presentation"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) close();
-    }}
-    onkeydown={handleKeyDown}
-  >
+  <div class="qf-dialog-backdrop" role="presentation">
     <div
       bind:this={panelEl}
       class="qf-dialog"
@@ -58,7 +44,7 @@
     >
       <header class="qf-dialog-header">
         <h2 class="qf-dialog-title">{title}</h2>
-        <IconButton icon="close" label="Close" size={14} onclick={close} />
+        <IconButton icon="close" label={t('common.close')} size={14} onclick={close} />
       </header>
       <div class="qf-dialog-body">
         {@render children()}
